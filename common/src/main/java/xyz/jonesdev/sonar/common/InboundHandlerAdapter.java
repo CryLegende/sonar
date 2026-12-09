@@ -83,13 +83,6 @@ public abstract class InboundHandlerAdapter extends ChannelInboundHandlerAdapter
     if (protocolVersion == null) {
       throw QuietDecoderException.INSTANCE;
     }
-    // Connections from unknown protocol versions will be discarded
-    // as this is the safest way of handling unwanted connections.
-    // Sonar does not support snapshots or Minecraft versions older than 1.7.2
-    if (protocolVersion.isUnknown()) {
-      customDisconnect(ctx.channel(), unsupportedVersion, ProtocolVersion.MINECRAFT_1_7_2);
-      return;
-    }
     // Ensure that the player has not sent a login packet yet
     if (this.username != null) {
       throw QuietDecoderException.INSTANCE;
@@ -101,13 +94,13 @@ public abstract class InboundHandlerAdapter extends ChannelInboundHandlerAdapter
 
     // Check if Sonar is already verifying a player with the same IP address
     if (Sonar.get0().getAntiBot().getConnected().containsKey(inetAddress)) {
-      customDisconnect(ctx.channel(), alreadyVerifying, protocolVersion);
+      customDisconnect(ctx.channel(), alreadyVerifying, disconnectVersion());
       return;
     }
 
     // Check if the protocol ID of the player is not allowed to enter the server
     if (Sonar.get0().getConfig().getVerification().getBlacklistedProtocols().contains(protocolVersion.getProtocol())) {
-      customDisconnect(ctx.channel(), protocolBlacklisted, protocolVersion);
+      customDisconnect(ctx.channel(), protocolBlacklisted, disconnectVersion());
       return;
     }
 
@@ -117,7 +110,7 @@ public abstract class InboundHandlerAdapter extends ChannelInboundHandlerAdapter
     if (limit > 0) {
       final int score = Sonar.get0().getAntiBot().getBlacklist().asMap().getOrDefault(hostAddress, 0);
       if (score >= limit) {
-        customDisconnect(ctx.channel(), blacklisted, protocolVersion);
+        customDisconnect(ctx.channel(), blacklisted, disconnectVersion());
         return;
       }
     }
@@ -149,6 +142,14 @@ public abstract class InboundHandlerAdapter extends ChannelInboundHandlerAdapter
       return;
     }
 
+    // Sonar can only verify the Minecraft versions it knows. The platform has already accepted this
+    // protocol, so a newer release joins like any other player while no verification is needed,
+    // and is only refused when it would have to go through the verification.
+    if (protocolVersion.isUnknown()) {
+      customDisconnect(ctx.channel(), unsupportedVersion, ProtocolVersion.MINECRAFT_1_7_2);
+      return;
+    }
+
     // Check if the IP address is currently being rate-limited
     if (!Sonar.get0().getAntiBot().getRatelimiter().attempt(inetAddress)) {
       customDisconnect(ctx.channel(), reconnectedTooFast, protocolVersion);
@@ -174,6 +175,14 @@ public abstract class InboundHandlerAdapter extends ChannelInboundHandlerAdapter
   }
 
   /**
+   * Protocol used to encode a login disconnect: a version unknown to Sonar falls back to 1.7.2,
+   * whose login disconnect packet every client can read
+   */
+  private @NotNull ProtocolVersion disconnectVersion() {
+    return protocolVersion.isUnknown() ? ProtocolVersion.MINECRAFT_1_7_2 : protocolVersion;
+  }
+
+  /**
    * Executes the maximum accounts per IP limit check before letting the player join
    */
   protected final void initialLogin(final @NotNull Channel channel,
@@ -184,7 +193,7 @@ public abstract class InboundHandlerAdapter extends ChannelInboundHandlerAdapter
       final int newCount = Sonar.get0().getAntiBot().getOnline().compute(inetAddress,
         (__, count) -> count == null ? 1 : count + 1);
       if (newCount > maxOnlinePerIp) {
-        customDisconnect(channel, tooManyOnlinePerIP, protocolVersion);
+        customDisconnect(channel, tooManyOnlinePerIP, disconnectVersion());
         return;
       }
     }
