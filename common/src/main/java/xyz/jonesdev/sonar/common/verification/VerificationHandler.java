@@ -64,7 +64,7 @@ public abstract class VerificationHandler implements SonarPacketListener {
       final boolean useHandshake = Sonar.get0().getConfig().getGeneralConfig()
         .getBoolean("verification.transfer.use-handshake-hostname");
       final String destinationHost = useHandshake && hostname != null && !hostname.isEmpty()
-        ? hostname
+        ? hostname.split("\0", 2)[0] // Mod loaders add their own data after the hostname
         : Sonar.get0().getConfig().getGeneralConfig().getString("verification.transfer.destination-host");
       final int destinationPort = Sonar.get0().getConfig().getGeneralConfig().getInt("verification.transfer.destination-port");
       final TransferPacket transferPacket = new TransferPacket(destinationHost, destinationPort);

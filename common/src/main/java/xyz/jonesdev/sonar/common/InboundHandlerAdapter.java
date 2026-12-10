@@ -34,7 +34,7 @@ import xyz.jonesdev.sonar.common.util.EaglerUtil;
 import xyz.jonesdev.sonar.common.util.GeyserUtil;
 import xyz.jonesdev.sonar.common.util.ProtocolUtil;
 import xyz.jonesdev.sonar.common.util.exception.QuietDecoderException;
-import xyz.jonesdev.sonar.common.verification.NewerVersionCheck;
+import xyz.jonesdev.sonar.common.verification.UnverifiedJoins;
 
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -149,17 +149,15 @@ public abstract class InboundHandlerAdapter extends ChannelInboundHandlerAdapter
       return;
     }
 
-    // Sonar can only verify the Minecraft versions it knows. The platform has already accepted this
-    // protocol, so a newer release joins like any other player while no verification is needed,
-    // and goes through a check that works with every version otherwise.
+    // Players who would have to reconnect by hand after the verification join without it
+    if (mustReconnectByHand() && UnverifiedJoins.tryJoin()) {
+      initialLogin(ctx.channel(), inetAddress, initialLoginAction);
+      return;
+    }
+
+    // Sonar can only verify the Minecraft versions it knows
     if (protocolVersion.isUnknown()) {
-      final NewerVersionCheck.Result result = NewerVersionCheck.check(fingerprint);
-      if (result == NewerVersionCheck.Result.PASSED) {
-        initialLogin(ctx.channel(), inetAddress, initialLoginAction);
-      } else {
-        customDisconnect(ctx.channel(), result == NewerVersionCheck.Result.RECONNECT
-          ? reconnectToJoin : reconnectedTooFast, disconnectVersion());
-      }
+      customDisconnect(ctx.channel(), reconnectedTooFast, disconnectVersion());
       return;
     }
 
@@ -179,6 +177,16 @@ public abstract class InboundHandlerAdapter extends ChannelInboundHandlerAdapter
       return () -> new UserWrapper(ctx, inetAddress, protocolVersion, username, fingerprint, geyser,
         handshakeHostname);
     });
+  }
+
+  /**
+   * A verified player is sent back to the server by itself if transfers are enabled, which takes a version that
+   * Sonar knows (or it can't verify the player at all) and that has the transfer packet
+   */
+  private boolean mustReconnectByHand() {
+    return protocolVersion.isUnknown()
+      || (protocolVersion.lessThan(ProtocolVersion.MINECRAFT_1_20_5)
+      && Sonar.get0().getConfig().getGeneralConfig().getBoolean("verification.transfer.enabled"));
   }
 
   /**

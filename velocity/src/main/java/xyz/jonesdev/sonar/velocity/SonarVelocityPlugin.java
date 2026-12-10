@@ -19,13 +19,17 @@ package xyz.jonesdev.sonar.velocity;
 
 import com.google.inject.Inject;
 import com.velocitypowered.api.event.Subscribe;
+import com.velocitypowered.api.event.player.ServerPostConnectEvent;
 import com.velocitypowered.api.event.proxy.ProxyInitializeEvent;
 import com.velocitypowered.api.event.proxy.ProxyShutdownEvent;
 import com.velocitypowered.api.plugin.annotation.DataDirectory;
+import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ProxyServer;
 import lombok.Getter;
 import org.bstats.velocity.Metrics;
 import org.slf4j.Logger;
+import xyz.jonesdev.sonar.api.database.controller.VerifiedPlayerController;
+import xyz.jonesdev.sonar.api.fingerprint.FingerprintingUtil;
 
 import java.nio.file.Path;
 
@@ -52,6 +56,25 @@ public final class SonarVelocityPlugin {
   public void handle(final ProxyInitializeEvent event) {
     bootstrap = new SonarVelocity(this);
     bootstrap.initialize();
+  }
+
+  /**
+   * A player who goes past the first server (where accounts are usually protected by a password)
+   * is a real one and never has to be verified later on
+   */
+  @Subscribe
+  public void handle(final ServerPostConnectEvent event) {
+    if (event.getPreviousServer() == null) {
+      return;
+    }
+    final Player player = event.getPlayer();
+    final String hostAddress = player.getRemoteAddress().getAddress().getHostAddress();
+    final VerifiedPlayerController controller = bootstrap.getVerifiedPlayerController();
+    // Sonar loads in its own thread, so it might not be ready yet
+    if (controller != null
+      && !controller.getCache().contains(FingerprintingUtil.getFingerprint(player.getUsername(), hostAddress))) {
+      controller.add(player.getUsername(), hostAddress, System.currentTimeMillis());
+    }
   }
 
   @Subscribe
