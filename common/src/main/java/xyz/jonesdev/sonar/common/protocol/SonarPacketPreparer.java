@@ -138,6 +138,7 @@ public class SonarPacketPreparer {
   public SonarPacket reconnectedTooFast;
   public SonarPacket protocolBlacklisted;
   public SonarPacket unsupportedVersion;
+  public SonarPacket reconnectToJoin;
   public SonarPacket tooManyOnlinePerIP;
   public SonarPacket[] xpCountdown;
   public SonarPacket updateTime;
@@ -216,6 +217,7 @@ public class SonarPacketPreparer {
     protocolBlacklisted = new SonarPacketSnapshot(new DisconnectPacket(Sonar.get0().getConfig().getVerification().getProtocolBlacklisted(), true));
     reconnectedTooFast = new SonarPacketSnapshot(new DisconnectPacket(Sonar.get0().getConfig().getVerification().getTooFastReconnect(), true));
     unsupportedVersion = new SonarPacketSnapshot(new DisconnectPacket(Sonar.get0().getConfig().getVerification().getUnsupportedVersion(), true));
+    reconnectToJoin = new SonarPacketSnapshot(new DisconnectPacket(Sonar.get0().getConfig().getVerification().getVerificationSuccess(), true));
     tooManyOnlinePerIP = new SonarPacketSnapshot(new DisconnectPacket(Sonar.get0().getConfig().getTooManyOnlinePerIp(), true));
 
     // Prepare update time packet

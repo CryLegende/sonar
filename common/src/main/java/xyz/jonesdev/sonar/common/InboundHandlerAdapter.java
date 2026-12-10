@@ -34,6 +34,7 @@ import xyz.jonesdev.sonar.common.util.EaglerUtil;
 import xyz.jonesdev.sonar.common.util.GeyserUtil;
 import xyz.jonesdev.sonar.common.util.ProtocolUtil;
 import xyz.jonesdev.sonar.common.util.exception.QuietDecoderException;
+import xyz.jonesdev.sonar.common.verification.NewerVersionCheck;
 
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -142,17 +143,23 @@ public abstract class InboundHandlerAdapter extends ChannelInboundHandlerAdapter
       return;
     }
 
-    // Sonar can only verify the Minecraft versions it knows. The platform has already accepted this
-    // protocol, so a newer release joins like any other player while no verification is needed,
-    // and is only refused when it would have to go through the verification.
-    if (protocolVersion.isUnknown()) {
-      customDisconnect(ctx.channel(), unsupportedVersion, ProtocolVersion.MINECRAFT_1_7_2);
+    // Check if the IP address is currently being rate-limited
+    if (!Sonar.get0().getAntiBot().getRatelimiter().attempt(inetAddress)) {
+      customDisconnect(ctx.channel(), reconnectedTooFast, disconnectVersion());
       return;
     }
 
-    // Check if the IP address is currently being rate-limited
-    if (!Sonar.get0().getAntiBot().getRatelimiter().attempt(inetAddress)) {
-      customDisconnect(ctx.channel(), reconnectedTooFast, protocolVersion);
+    // Sonar can only verify the Minecraft versions it knows. The platform has already accepted this
+    // protocol, so a newer release joins like any other player while no verification is needed,
+    // and goes through a check that works with every version otherwise.
+    if (protocolVersion.isUnknown()) {
+      final NewerVersionCheck.Result result = NewerVersionCheck.check(fingerprint);
+      if (result == NewerVersionCheck.Result.PASSED) {
+        initialLogin(ctx.channel(), inetAddress, initialLoginAction);
+      } else {
+        customDisconnect(ctx.channel(), result == NewerVersionCheck.Result.RECONNECT
+          ? reconnectToJoin : reconnectedTooFast, disconnectVersion());
+      }
       return;
     }
 
